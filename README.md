@@ -412,3 +412,9 @@ Panel baru **🎛 Metode eksekusi** (hanya pemilik) di Control Tower, di atas Tr
 - Sinkron otomatis tiap putaran (menit 2/17/32/47); hanya trade baru yang dikirim. Tombol "Sinkron sekarang" mengirim ulang semuanya (perbaikan/backfill).
 - `history_paper` tetap untuk simulasi paper Control Tower; `snapshot` untuk pemulihan.
 - Bila Apps Script masih versi lama, kartu Google Sheets menampilkan peringatan; tempel `GoogleSheetSync.gs` terbaru lalu Deploy > Kelola deployment > Versi baru.
+
+## Pembaruan v14ze: tabel varian tidak lag, tombol ▶ Real selalu masuk
+- Penyebab tombol ▶ Real "tidak bisa dipencet": `labCall` membuang klik diam-diam bila request Lab sebelumnya belum selesai (ringkasan 98 varian cukup berat), dan polling 60 detik membangun ulang seluruh tabel sehingga klik yang sedang berlangsung hilang.
+- Sekarang: klik masuk antrean dan dijalankan berurutan; tombol langsung berubah "⏳ Memilih…"; hasil/galat muncul sebagai pesan di bawah layar (bukan tersembunyi di header Lab).
+- Polling otomatis tidak lagi membangun ulang tabel bila datanya sama, dan ditunda 3 detik setelah Anda menyentuh layar.
+- Tabel proyeksi menampilkan 25 varian teratas (ditambah varian yang dipakai dan yang riwayatnya dibuka); tombol "Tampilkan semua" menampilkan seluruh 98.

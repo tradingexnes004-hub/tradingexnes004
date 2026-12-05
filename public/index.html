@@ -545,8 +545,17 @@ mt5Status();
 </script>
 <script>
 /* M15 LAB: perbandingan plan H1 vs M15 (simulasi terpisah; tidak menyentuh Control Tower, H1, maupun akun real) */
-let labD=null,labBusy=false;
-const labCall=async(post)=>{if(labBusy)return;labBusy=true;try{labD=await api('lab',post?{method:'POST',body:JSON.stringify(post)}:{});labRender();ctMethodRender()}catch(e){const el=$('lab');if(el&&!labD)el.textContent='⚠ M15 Lab: '+e.message;else{const m=$('labMsg');if(m)m.textContent='⚠ '+e.message}}finally{labBusy=false}};
+let labD=null,labBusy=false,labSig='',labTouch=0;const labQ=[];
+document.addEventListener('pointerdown',()=>{labTouch=Date.now()},true);
+const labToast=(m,bad)=>{let t=$('labToast');if(!t){t=document.createElement('div');t.id='labToast';t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:99;padding:9px 14px;border-radius:10px;font-size:13px;max-width:92vw;background:#0b1224;border:1px solid #334;color:#e9eefc';document.body.appendChild(t)}t.style.borderColor=bad?'#ff6178':'#34d399';t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none'},4500)};
+// Aksi (klik tombol) masuk ANTREAN bila request sebelumnya masih jalan, tidak dibuang diam-diam. Polling otomatis tidak membangun ulang tabel bila datanya sama, supaya tidak lag dan klik tidak hilang.
+const labCall=async(post)=>{if(labBusy){if(post)labQ.push(post);return}labBusy=true;try{const nd=await api('lab',post?{method:'POST',body:JSON.stringify(post)}:{}),sig=JSON.stringify(nd);
+ if(!post&&labD&&sig===labSig)return;
+ if(!post&&labD&&Date.now()-labTouch<3000){labD=nd;return}
+ labD=nd;labSig=sig;labRender();ctMethodRender();
+ const lid=post&&post.config&&post.config.live&&post.config.live.id;if(lid)labToast('✅ Varian dipakai untuk real: '+(((nd.rows||[]).find(r=>r.id===lid))||{}).name+'. Atur mode lalu tekan Terapkan di kotak Eksekusi real.')}
+ catch(e){if(post)labToast('⚠ '+e.message,true);const el=$('lab');if(el&&!labD)el.textContent='⚠ M15 Lab: '+e.message;else{const m=$('labMsg');if(m)m.textContent='⚠ '+e.message}}
+ finally{labBusy=false;if(labQ.length)labCall(labQ.shift())}};
 const labF=(v,d=2)=>v==null||v===undefined?'–':(+v).toFixed(d);
 
 const labRp=n=>(n<0?'-':'')+'Rp'+Math.abs(Math.round(n)).toLocaleString('id-ID');
@@ -611,7 +620,7 @@ function labCapInner(){
  const spark=pts=>{if(pts.length<2)return'<span class="mu">–</span>';const w=100,h=26,mn=Math.min(...pts),mx=Math.max(...pts),sx=i=>i/(pts.length-1)*w,sy=v=>mx===mn?h/2:h-(v-mn)/(mx-mn)*(h-4)-2;
   return`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="${pts[pts.length-1]>=pts[0]?'#34d399':'#ff6178'}" stroke-width="1.7" points="${pts.map((v,i)=>sx(i).toFixed(1)+','+sy(v).toFixed(1)).join(' ')}"/></svg>`};
  const mx=Math.max(1,...res.map(x=>Math.abs(x.ret))),sg=x=>(x>0?'+':'')+x;
- const body=res.map(x=>{const r=x.r,up=x.eq>=modal,col=x.n?(up?'#34d399':'#ff6178'):'inherit',w=Math.min(100,Math.abs(x.ret)/mx*100),fw=r.fwd||{n:0},ok=r.n>=30&&x.ret>0&&r.exp>0&&(r.pPos||0)>=90,pc=r.pPos==null?'inherit':r.pPos>=90?'#34d399':r.pPos>=70?'#fbbf24':'#ff6178';
+ const showAll=L('labLim',25)==='all',selId=d.live&&d.live.id,res2=showAll?res:res.filter((x,i)=>i<25||x.r.id===selId||labOpenH[x.r.id]),body=res2.map(x=>{const r=x.r,up=x.eq>=modal,col=x.n?(up?'#34d399':'#ff6178'):'inherit',w=Math.min(100,Math.abs(x.ret)/mx*100),fw=r.fwd||{n:0},ok=r.n>=30&&x.ret>0&&r.exp>0&&(r.pPos||0)>=90,pc=r.pPos==null?'inherit':r.pPos>=90?'#34d399':r.pPos>=70?'#fbbf24':'#ff6178';
   const tr1=`<tr><td style="padding:5px 6px"><b>${ok?'🏆 ':''}${esc(r.name)}</b> <span class="mu">${labFamName[r.params.fam]||''}${r.on?'':' · mati'}</span></td><td>${x.n}</td><td>${r.n?r.wr+'%':'–'}</td>
   <td style="color:${col};font-weight:700;font-size:14px">${x.n?labRp(x.eq-modal):'–'}</td>
   <td style="min-width:110px">${x.n?`<div style="display:flex;align-items:center;gap:6px"><div style="height:8px;width:${Math.max(4,w)}px;max-width:70px;border-radius:4px;background:${col}"></div><span style="color:${col}">${x.ret>0?'+':''}${x.ret.toFixed(1)}%</span></div>`:'–'}</td>
@@ -626,7 +635,7 @@ function labCapInner(){
  return`<div class="mu" style="margin:6px 0">Proyeksi dari hasil simulasi (R bersih setelah biaya spread), risiko tetap ${rk}% per trade dari modal. <b>Ini proyeksi, bukan hasil nyata dan bukan jaminan.</b> Di bawah 30 trade belum bisa disimpulkan.
  <b>P(edge)</b> = peluang rata-rata R per trade benar-benar di atas nol (bootstrap): ≥90% hijau, 70-89% kuning, di bawahnya merah; arahkan kursor ke angkanya untuk rentang 95%. <b>Uji maju bersih</b> = hanya trade setelah v14u terpasang: varian turunan dipilih setelah melihat data lama, jadi hasil lama tidak bisa dipakai sebagai bukti, hanya uji maju yang bersih. Semua varian memakai sinyal flip yang sama, hasilnya saling terkait.</div>
  <div class="bar" style="margin:4px 0"><span class="mu">Tampilkan</span>${fsel}<span class="mu">Klik 📜 untuk history trade tiap varian.</span></div>
- <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr class="mu" style="text-align:left"><th style="padding:4px 6px">Varian (urut hasil)</th><th>Trade</th><th>WR</th><th>Profit</th><th>Return</th><th>Max DD</th><th>P(edge)</th><th>Arah R/trade</th><th>Uji maju bersih</th><th>Kurva modal</th><th>Status data</th><th></th></tr>${body||'<tr><td class="mu" colspan="12">Belum ada data.</td></tr>'}</table></div>
+ <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr class="mu" style="text-align:left"><th style="padding:4px 6px">Varian (urut hasil)</th><th>Trade</th><th>WR</th><th>Profit</th><th>Return</th><th>Max DD</th><th>P(edge)</th><th>Arah R/trade</th><th>Uji maju bersih</th><th>Kurva modal</th><th>Status data</th><th></th></tr>${body||'<tr><td class="mu" colspan="12">Belum ada data.</td></tr>'}${res.length>res2.length?`<tr><td colspan="12" style="padding:8px 6px"><button data-more="all">Tampilkan semua ${res.length} varian (sekarang ${res2.length} teratas)</button></td></tr>`:(showAll&&res.length>25?`<tr><td colspan="12" style="padding:8px 6px"><button data-more="25">Ringkas ke 25 teratas</button></td></tr>`:'')}</table></div>
  <details style="margin:6px 0"><summary><b>Apakah modal Anda cukup untuk trading real?</b> <span class="mu">biaya SL lot minimum per simbol (SL 3 ATR) vs risiko ${labRp(riskRp)} per trade</span></summary><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr class="mu" style="text-align:left"><th style="padding:4px 6px">Simbol</th><th>Biaya SL (lot min)</th><th>Risiko per trade</th><th>Status</th></tr>${feas||'<tr><td class="mu" colspan="4">Belum ada simbol.</td></tr>'}</table></div><div class="mu">Di modal kecil, lot minimum broker membuat risiko sebenarnya lebih besar dari ${rk}%; simbol bertanda ❌ tidak bisa dijalankan dengan risiko itu di akun real. Kurva dan profit di atas mengandaikan ukuran risiko tepat ${rk}%.</div></details>`;
 }
 function labCapHtml(){const modal=+L('labMod',1000000)||1000000,rk=+L('labRk',2)||2;
@@ -662,7 +671,7 @@ function labRender(){
 
  {const m=$('labMod'),k=$('labRk'),upd=()=>{S('labMod',+m.value||1000000);S('labRk',+k.value||2);labCapRefresh()};if(m)m.oninput=upd;if(k)k.oninput=upd;
   const cb=$('labCapBody');if(cb){cb.onchange=e=>{if(e.target.id==='labFam'){S('labFam',e.target.value);labCapRefresh()}};
-   cb.onclick=e=>{const h=e.target.closest('[data-hist]'),c=e.target.closest('[data-csv]'),lv=e.target.closest('[data-live]');if(lv){labCall({action:'config',config:{live:{id:lv.dataset.live}}});return}if(c){labCsv(c.dataset.csv);return}if(h){const id=h.dataset.hist;labOpenH[id]=!labOpenH[id];labCapRefresh();if(labOpenH[id])labLoadHist(id)}};
+   cb.onclick=e=>{const h=e.target.closest('[data-hist]'),c=e.target.closest('[data-csv]'),lv=e.target.closest('[data-live]'),mo=e.target.closest('[data-more]');if(mo){S('labLim',mo.dataset.more==='all'?'all':25);labCapRefresh();return}if(lv){lv.textContent='⏳ Memilih…';lv.disabled=true;labCall({action:'config',config:{live:{id:lv.dataset.live}}});return}if(c){labCsv(c.dataset.csv);return}if(h){const id=h.dataset.hist;labOpenH[id]=!labOpenH[id];labCapRefresh();if(labOpenH[id])labLoadHist(id)}};
    Object.keys(labOpenH).filter(k2=>labOpenH[k2]).forEach(k2=>labLoadHist(k2))}
   const ap=$('lvApply'),sp2=$('lvStop');
   if(ap)ap.onclick=()=>{const live={on:$('lvOn').checked,dryRun:$('lvDry').checked,skipGate:$('lvSkip').checked,modal:+$('lvModal').value||0,riskPct:+$('lvRisk').value||1,lotMode:$('lvMode').value,maxSlCostPct:+$('lvPlaf').value||30,maxActive:+$('lvMax').value||1};
