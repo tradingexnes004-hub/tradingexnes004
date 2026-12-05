@@ -405,3 +405,10 @@ Panel baru **🎛 Metode eksekusi** (hanya pemilik) di Control Tower, di atas Tr
 - Penyebab kartu XAU/USD menampilkan error Twelve Data ("run out of API credits"): mode `DATA_SOURCE=auto` hanya memakai Exness bila tick EA berumur kurang dari `EA_STALE_MIN` (2 menit). Saat akhir pekan forex/emas tutup, tick terakhir otomatis lebih tua dari itu, sehingga data dialihkan ke Twelve Data yang kreditnya habis. Kripto (BTC/ETH) buka 24/7 jadi tetap Exness.
 - Sekarang saat pasar tutup, data terakhir dari EA tetap dipakai (maksimal 4 hari). Saat pasar buka, aturan lama berlaku: tick basi = EA mati, jadi pindah ke Twelve Data.
 - Kartu error kini menyebut alasan Exness tidak dipakai (mis. "EA belum pernah mengirim GBPUSD").
+
+## Pembaruan v14zd: semua riwayat CSV ikut tercadangkan ke Google Sheets
+- Sheet baru `lab_history`: SEMUA trade SEMUA varian Lab (keluarga God62, M15, 3A, TREN, dan lainnya), kolomnya mengikuti tombol "Unduh CSV" (masuk, keluar, simbol, arah, entry, exit, hasil, R_bersih, persen, mfe, mae, **uji maju/lama**, sesi, regime, vx, ukuran) + id dan nama varian.
+- Hanya menambah baris, tidak pernah ditimpa atau dipangkas, jadi tidak terbatas 200 trade per varian seperti di state dashboard.
+- Sinkron otomatis tiap putaran (menit 2/17/32/47); hanya trade baru yang dikirim. Tombol "Sinkron sekarang" mengirim ulang semuanya (perbaikan/backfill).
+- `history_paper` tetap untuk simulasi paper Control Tower; `snapshot` untuk pemulihan.
+- Bila Apps Script masih versi lama, kartu Google Sheets menampilkan peringatan; tempel `GoogleSheetSync.gs` terbaru lalu Deploy > Kelola deployment > Versi baru.

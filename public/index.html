@@ -357,10 +357,10 @@ let shMsg='';
 function twSheetRender(){
  const el=$('twSheetBox');if(!el)return;if(!twD||!IS_OWNER){el.innerHTML='';return}
  if(el.contains(document.activeElement)&&document.activeElement.tagName==='BUTTON'&&twBusy)return;
- const sh=twD.sheet||{},r=twD.sheetRes;if(r)shMsg=r.error?'<b class="dn">Gagal: '+esc(r.error)+'</b>':r.skipped?'dilewati: '+esc(r.skipped):'<b class="up">Berhasil'+(r.rows!=null?' · '+r.rows+' baris history':'')+(r.history!=null?' · '+r.history+' trade dipulihkan':'')+'</b>';
+ const sh=twD.sheet||{},r=twD.sheetRes;if(r)shMsg=r.error?'<b class="dn">Gagal: '+esc(r.error)+'</b>':r.skipped?'dilewati: '+esc(r.skipped):'<b class="up">Berhasil'+(r.rows!=null?' · '+r.rows+' trade paper'+(r.labRows?' · '+r.labRows+' trade Lab':''):'')+(r.history!=null?' · '+r.history+' trade dipulihkan':'')+'</b>';
  if(!sh.on){el.innerHTML=`<div class="bh"><b>🗂 Cadangan Google Sheets</b> <small>belum tersambung</small></div><div class="mu">Supaya history, plan terkunci, dan pengaturan bisa dilanjutkan di aplikasi baru (akun Netlify/Google lain): tempel <b>exness/GoogleSheetSync.gs</b> ke Apps Script di Google Sheet Anda, deploy sebagai Web App (akses "Anyone"), lalu isi variabel Netlify <b>GSHEET_URL</b> dan <b>GSHEET_TOKEN</b> dan deploy ulang. Langkah lengkap ada di komentar atas file itu.</div>`;return}
  el.innerHTML=`<div class="bh"><b>🗂 Cadangan Google Sheets</b> <small>tersambung</small></div>
- <div class="mu">Sinkron otomatis tiap putaran bila ada perubahan · terakhir ${agoTxt(sh.last)}${sh.rows?' · '+sh.rows+' baris history':''}${sh.restoredAt?' · dipulihkan '+agoTxt(sh.restoredAt):''}${sh.err?' · <b class="dn">error terakhir: '+esc(sh.err)+'</b>':''}</div>
+ <div class="mu">Sinkron otomatis tiap putaran bila ada perubahan · terakhir ${agoTxt(sh.last)}${sh.rows?' · '+sh.rows+' trade paper':''}${sh.labRows?' · '+sh.labRows+' trade Lab':''}${sh.restoredAt?' · dipulihkan '+agoTxt(sh.restoredAt):''}${sh.err?' · <b class="dn">error terakhir: '+esc(sh.err)+'</b>':''}</div>
  <div class="bar" style="margin:6px 0 0"><button id="shSync">⬆ Sinkron sekarang</button><button id="shRest">⬇ Pulihkan dari Sheet</button><span class="mu" id="shMsg">${shMsg}</span></div>
  <div class="mu" style="margin-top:4px">Pulihkan menimpa data lokal. Eksekusi real tidak ikut menyala: setelah pulih, Aktifkan/live harus dinyalakan ulang manual.</div>`;
  $('shSync').onclick=async()=>{$('shMsg').textContent='mengirim…';await twLoad({action:'sheetSync'})};
