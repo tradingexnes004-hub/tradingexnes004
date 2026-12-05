@@ -16,7 +16,7 @@ exports.handler = async e => {
       // TIGA ACUAN: H4 = tren, H1 = sinyal siap, M15 = pemicu entry (God 62 di masing-masing timeframe)
       try { const v1 = htf === '1h' ? vhd : await candles(s, '1h', 200, ttlOf('1h'), src); if (v1) it.mtf = mtfSummary(v1, v.slice(0, -1)); } catch (x) { /* tanpa 3 acuan */ }
       return it;
-    } catch (err) { return { symbol: s, error: err.message }; }
+    } catch (err) { const why = await sourceWhy(s, [ltf, htf]).catch(() => null); return { symbol: s, error: err.message + (why ? ' · Exness tidak dipakai karena: ' + why : '') }; }
   }));
   return res(200, { items });
 };

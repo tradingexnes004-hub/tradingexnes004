@@ -67,7 +67,6 @@ async function handle(c) {
       if (!L.skipGate) { const g = gate(st.trades[id], c.stats); if (!g.ok) hold.push('syarat data belum terpenuhi: ' + g.why); }
     }
     const sp = (specs || []).find(x => x.s === symbol);
-    if (sp && sp.spr > 0 && dist > 0 && sp.spr / dist * 100 > 15) hold.push(`spread ${(sp.spr / dist * 100).toFixed(0)}% dari jarak SL melebihi batas 15% (ditolak EA)`);
     let sz = null;
     if (acc && acc.equity) { sz = sizing(L, acc, sp, dist); if (!sz.ok) hold.push(sz.msg); } else if (!dry) hold.push('data akun belum ada');
     const desc = `${after.dir} ${symbol} @${entry} SL ${sl} TP ${pos.tp != null ? tp : 'jauh ' + tp}`;

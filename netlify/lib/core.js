@@ -12,12 +12,20 @@ async function blobs(e) { try { const b = await import('@netlify/blobs'); if (e 
 const TFM = { '5min': 'M5', '15min': 'M15', '30min': 'M30', '1h': 'H1', '2h': 'H2', '4h': 'H4', '1day': 'D1' };
 const exName = s => /\//.test(s) ? s.replace('/', '') + (process.env.EXNESS_SUFFIX || '') : s;
 const staleMin = () => Math.max(1, +(process.env.EA_STALE_MIN || 2));
+// Pasar tutup (akhir pekan) untuk forex/emas: tick EA wajar lama dan TIDAK berarti EA mati. Kripto buka 24/7.
+const CRYPTO_RE = /^(BTC|ETH|BNB|SOL|XRP|ADA|DOGE|LTC|AVAX|TRX|BCH|XLM)(USD|USDT|EUR|JPY|IDR)?$/;
+function marketClosed(sym, d = new Date()) {
+  if (CRYPTO_RE.test(String(sym).toUpperCase().replace(/[^A-Z]/g, ''))) return false;
+  const day = d.getUTCDay(), h = d.getUTCHours() + d.getUTCMinutes() / 60;
+  return day === 6 || (day === 0 && h < 22) || (day === 5 && h >= 22);
+}
+const CLOSED_MAX_MIN = 4 * 24 * 60; // data terakhir EA saat pasar tutup dipakai selama maksimal 4 hari
 async function eaBars(sym, iv) {
   if (!_store) throw new Error('Penyimpanan data EA tidak tersedia');
   const name = exName(sym), d = await _store.get('px_' + name, { type: 'json' }), b = d && d.tf && d.tf[TFM[iv]];
   if (!b || !b.length) return null;
   const age = (Date.now() - (d.u || 0)) / 60000;
-  if (age > staleMin()) throw new Error(`Data EA ${name} basi (${Math.round(age)} menit). Pastikan MT5 menyala dan EA aktif`);
+  if (age > staleMin() && !(marketClosed(sym) && age < CLOSED_MAX_MIN)) throw new Error(`Data EA ${name} basi (${Math.round(age)} menit). Pastikan MT5 menyala dan EA aktif`);
   return b.map(x => ({ t: new Date(x[0] * 1000).toISOString().slice(0, 19).replace('T', ' '), o: x[1], h: x[2], l: x[3], c: x[4], ...(x.length > 5 ? { vol: x[5] } : {}) }));
 }
 // Mode auto: satu simbol memakai SATU sumber untuk semua timeframe (EA hanya jika segar dan lengkap), agar zona dan entry tidak bercampur dua feed harga.
@@ -30,7 +38,8 @@ async function pickSource(sym, ivs) {
     // Gunakan waktu tick terakhir dari terminal MT5, bukan waktu HTTP ingest.
     // EA bisa tetap mengirim timer saat market tutup; timestamp tick mencegah data diam dianggap live.
     const quoteAt = Number(d && d.q || 0) * 1000;
-    if (!d || !quoteAt || (Date.now() - quoteAt) / 60000 > staleMin()) return 'twelve';
+    const qAge = (Date.now() - quoteAt) / 60000;
+    if (!d || !quoteAt || (qAge > staleMin() && !(marketClosed(sym) && qAge < CLOSED_MAX_MIN))) return 'twelve';
     return ivs.every(iv => d.tf && d.tf[TFM[iv]] && d.tf[TFM[iv]].length >= 70) ? 'exness' : 'twelve';
   } catch (e) { return 'twelve'; }
 }
@@ -45,7 +54,7 @@ async function sourceWhy(sym, ivs) {
     const q = Number(d.q || 0) * 1000;
     if (!q) return `EA mengirim ${name} tanpa tick`;
     const age = (Date.now() - q) / 60000;
-    if (age > staleMin()) return `tick ${name} basi ${Math.round(age)} menit`;
+    if (age > staleMin() && !(marketClosed(sym) && age < CLOSED_MAX_MIN)) return `tick ${name} basi ${Math.round(age)} menit (pasar ${marketClosed(sym) ? 'tutup, tapi data EA lebih dari 4 hari' : 'buka: cek MT5 menyala dan EA aktif'})`;
     const miss = ivs.filter(iv => !(d.tf && d.tf[TFM[iv]] && d.tf[TFM[iv]].length >= 70)).map(iv => `${TFM[iv]} ${((d.tf && d.tf[TFM[iv]]) || []).length}/70`);
     return miss.length ? `candle kurang: ${miss.join(', ')}` : null;
   } catch (e) { return 'gagal membaca data EA'; }
@@ -320,4 +329,4 @@ function god(v1raw, v15, minRR = 3, tf = {}) {
     tp1: f(tpOut), tp2: EXIT || tp2 === null ? null : f(tp2), tp: f(tpOut), tpRef: f(tp1), rr, minRR, status, dist, trig: status === 'SIAP ENTRY',
     supply: zz(supZ), demand: zz(demZ), skorTrend: sT, skorPotensi: sP, skor, entryEligible, planEligible: skor >= 70 };
 }
-module.exports = { mtf, mtfSummary, G62, g62, resampleAlt, alma, ema, atr, rsi, pivots, candles, scan, validate, god, auth, owner, view, res, setStore, blobs, ingest, exName, pickSource, sourceWhy };
+module.exports = { marketClosed, mtf, mtfSummary, G62, g62, resampleAlt, alma, ema, atr, rsi, pivots, candles, scan, validate, god, auth, owner, view, res, setStore, blobs, ingest, exName, pickSource, sourceWhy };

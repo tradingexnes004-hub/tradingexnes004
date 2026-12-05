@@ -19,7 +19,6 @@ input string SpecSymbols         = "BTCUSDm,BNBUSDm,ETHUSDm,XAUUSDm"; // simbol 
 input bool   AllowMinLotOverBudget = true;  // jika lot minimum broker melebihi anggaran risiko, pakai lot minimum asal risiko aktual <= MaxRiskPctWithMinLot (bukan ditolak)
 input double MaxRiskPctWithMinLot  = 10.0;   // plafon keras risiko aktual (% ekuitas) saat dipaksa memakai lot minimum; di atas ini order tetap ditolak
 input int    MaxSpreadPoints     = 0;     // batas keras spread dalam point; 0 = nonaktif (angka tetap tidak cocok untuk semua simbol)
-input double MaxSpreadPctOfSL    = 15.0;  // tolak order jika spread melebihi persen ini dari jarak entry ke SL; 0 = nonaktif
 input int    MaxEntryDistancePoints = 500; // mode NEAR: tolak entry yang terlalu jauh dari harga (0 = tanpa batas)
 input int    PlanMaxDistancePoints  = 0;   // mode PLAN H1: batas jarak entry dari harga; 0 = tanpa batas (entry di zona jauh tidak ditolak)
 input int    PlanExpirySeconds      = 14400; // mode PLAN H1: pending LIMIT kedaluwarsa otomatis (default 4 jam)
@@ -223,8 +222,6 @@ void ProcessCommand(const string line)
    if(tick.time<=0 || TimeCurrent()-(datetime)tick.time>MaxQuoteAgeSeconds){ Ack(id,"BLOCKED","","Quote MT5 kedaluwarsa; order dibatalkan untuk mencegah harga sumber lama"); return; }
    double spreadPrice=tick.ask-tick.bid, spread=spreadPrice/point;
    if(MaxSpreadPoints>0 && spread>MaxSpreadPoints){ Ack(id,"BLOCKED","","Spread "+DoubleToString(spread,0)+" point melebihi batas keras MaxSpreadPoints="+(string)MaxSpreadPoints); return; }
-   double slDist0=MathAbs(entry-sl);
-   if(MaxSpreadPctOfSL>0 && slDist0>0 && spreadPrice>slDist0*MaxSpreadPctOfSL/100.0){ Ack(id,"BLOCKED","","Spread terlalu besar: "+DoubleToString(spreadPrice/slDist0*100.0,1)+"% dari jarak SL (batas "+DoubleToString(MaxSpreadPctOfSL,1)+"%)"); return; }
    int digits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
    entry=NormalizeDouble(entry,digits); sl=NormalizeDouble(sl,digits); tp=NormalizeDouble(tp,digits);
    ENUM_ORDER_TYPE type=(side=="BUY" ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);

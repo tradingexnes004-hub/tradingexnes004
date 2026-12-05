@@ -2,6 +2,7 @@ import { getStore } from '@netlify/blobs';
 import tower from '../lib/tower.js';
 import core from '../lib/core.js';
 import lab from '../lib/lab.js';
+import gsheet from '../lib/gsheet.js';
 const J = (o, c = 200) => new Response(JSON.stringify(o), { status: c, headers: { 'content-type': 'application/json' } });
 export default async req => {
   const pw = process.env.APP_PASSWORD, owner = !!pw && req.headers.get('x-app-key') === pw, pub = process.env.PUBLIC_VIEW !== 'false';
@@ -10,6 +11,8 @@ export default async req => {
   if (!owner && (req.method === 'POST' || wantRun)) return J({ error: pw ? 'Hanya pemilik (password) yang boleh mengubah pengaturan, menjalankan AI, atau menyentuh akun real.' : 'APP_PASSWORD belum dikonfigurasi di Netlify; kontrol dinonaktifkan.' }, 401);
   try {
     const store = getStore('tower');
+    let sheetRes = null;
+    if (owner) { try { await gsheet.ensure(store, getStore('lab')); } catch (e) { /* Sheets opsional */ } }
     if (wantRun) { await tower.runOnce(store, false, getStore('mt5-trading')); try { await lab.runLab(getStore('lab'), store, getStore('mt5-trading'), false); } catch (e) { /* lab terpisah */ } }
     if (req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
@@ -51,6 +54,8 @@ export default async req => {
       if (b.action === 'run') await tower.runOnce(store, true, getStore('mt5-trading'));
       if (b.action === 'realCancel' && b.sym) await tower.cancelReal(store, getStore('mt5-trading'), String(b.sym).slice(0, 24), 'dibatalkan manual dari dashboard');
       if (b.action === 'reset') await store.setJSON('state', tower.fresh());
+      if (b.action === 'sheetSync') sheetRes = await gsheet.push(store, getStore('lab'), true);
+      if (b.action === 'sheetRestore') sheetRes = await gsheet.restore(store, getStore('lab'), true);
       if (b.action === 'testmail') return J(await tower.testMail());
     }
     const config = await tower.getCfg(store), state = await tower.getState(store, config);
@@ -60,7 +65,7 @@ export default async req => {
       return J({ role: 'viewer', config: pubCfg, state: pubState, mail: false, ai: false, gates: { orders: false, live: false, auto: false }, judge: tower.judge(state, {}), acct: null, kill: false, day: null });
     }
     const m5 = getStore('mt5-trading'), acc = await m5.get('account_report', { type: 'json' }).catch(() => null), kill = await m5.get('auto_kill', { type: 'json' }).catch(() => null), day = await m5.get('auto_day', { type: 'json' }).catch(() => null);
-    return J({ role: 'owner', config, state, mail: !!(process.env.RESEND_KEY && process.env.EMAIL_TO), ai: !!(process.env.GEMINI_KEY || process.env.ANTHROPIC_KEY),
+    return J({ role: 'owner', sheet: await gsheet.status(store), sheetRes, config, state, mail: !!(process.env.RESEND_KEY && process.env.EMAIL_TO), ai: !!(process.env.GEMINI_KEY || process.env.ANTHROPIC_KEY),
       gates: { orders: process.env.MT5_ORDERS_ENABLED === 'true', live: process.env.MT5_ALLOW_LIVE === 'true', auto: process.env.AUTO_TRADE_ENABLED === 'true' },
       judge: tower.judge(state, config.auto || {}),
       acct: acc ? { specs: (() => { const o = {}; for (const it of config.symbols || []) { const nm = core.exName(it.s), sp = (acc.specs || []).find(x => x.s === nm); if (sp) o[it.s] = sp; } return o; })(), mode: acc.tradeMode, currency: acc.currency, balance: acc.balance, equity: acc.equity, active: acc.active || 0, age: Math.round((Date.now() - acc.receivedAt) / 1000) } : null, kill: !!(kill && kill.on), day });

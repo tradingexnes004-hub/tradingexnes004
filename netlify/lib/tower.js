@@ -2,7 +2,7 @@
 const core = require('./core');
 const DEF = { enabled: false, symbols: [], htf: '1h', ltf: '15min', rr: 3, aiOpen: true, emailH: true, emailM: true, emailMn: true, emailPos: true, maxOpen: 6, paperPlan: true, paperCls: 'low', paperMode: 'h1', m15Min: 6, m15Go: false, paperRiskMode: 'pct', paperMaxSlCostPct: 50, paperMirror: false, h4Gate: false, modal: 2000000, riskPct: 1, auto: { enabled: false, dryRun: true, brain: true, judgeGate: true, judgeN: 30, costR: 0.1, riskPct: 0.25, maxDailyLossPct: 3, maxOpen: 1, cooldownMin: 30, kill: false, mode: 'near', cls: 'high', minSkor: 70 } };
 const idr = n => (n < 0 ? '-' : '') + 'Rp' + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-const fresh = () => ({ positions: [], pending: [], used: {}, locks: {}, go: {}, goWhy: {}, real: {}, realWhy: {}, retrig: {}, history: [], last: {}, log: [], counts: { SCN: 0, ANA: 0, BRN: 0, EXE: 0, RSK: 0 }, emails: 0, lastRun: null });
+const fresh = () => ({ positions: [], pending: [], used: {}, locks: {}, go: {}, goWhy: {}, real: {}, realWhy: {}, retrig: {}, history: [], last: {}, log: [], counts: { SCN: 0, ANA: 0, BRN: 0, EXE: 0, RSK: 0 }, emails: 0, lastRun: null, pwhy: {} });
 const ttlOf = iv => ({ '1h': 600000, '2h': 900000, '4h': 1800000, '1day': 3600000 })[iv] || 600000;
 const getCfg = async store => ({ ...DEF, ...((await store.get('config', { type: 'json' }).catch(() => null)) || {}) });
 // Paper mode "biaya SL": sama dengan real. Lot minimum dari spesifikasi EA; biaya SL = jarak SL x nilai per poin x lot min; boleh masuk bila <= plafon % saldo simulasi.
@@ -24,20 +24,48 @@ const effCfg = c => {
   const A = { ...AUTO, ...(c.auto || {}) };
   return { ...c, paperMode: A.mode === 'near' ? 'm15' : A.mode === 'plan' ? 'h1' : 'konfirm', paperCls: A.cls, paperMinSkor: A.minSkor, paperRiskMode: A.riskMode, paperMaxSlCostPct: A.maxSlCostPct, riskPct: A.riskPct, maxOpen: A.maxOpen };
 };
-// Risiko per trade paper. Non-mirror + % : lama (risiko = % saldo). Mode biaya SL atau mirror: aturan lot/biaya/spread yang sama dengan EA.
-const PAPER_MAX_SPREAD_PCT = 15;
+// Risiko per trade paper. Non-mirror + % : lama (risiko = % saldo). Mode biaya SL atau mirror: aturan lot/biaya yang sama dengan EA.
+// Simulasi MANDIRI: tanpa spesifikasi dari EA (MT5 mati, ekuitas 0, atau simbol belum dilaporkan) paper tetap jalan dengan risiko % saldo simulasi.
+// Filter spread dihapus (sama dengan EA: MaxSpreadPctOfSL dihapus) supaya BNB dkk. bisa masuk.
 const paperRisk = (cfg, specs, sym, dist, eq) => {
+  const byPct = () => ({ ok: true, cost: Math.round(eq * cfg.riskPct / 100), soft: true });
   if (cfg.paperRiskMode !== 'sl' && !cfg.paperMirror) return { ok: true, cost: Math.round(eq * cfg.riskPct / 100) };
   const symbol = core.exName(sym).replace(/[^A-Za-z0-9._#-]/g, '').slice(0, 24), sp = (specs || []).find(x => x.s === symbol);
-  if (sp && sp.spr > 0 && dist > 0 && sp.spr / dist * 100 > PAPER_MAX_SPREAD_PCT) return { ok: false, msg: `spread ${(sp.spr / dist * 100).toFixed(0)}% dari SL melebihi batas ${PAPER_MAX_SPREAD_PCT}% (ditolak juga oleh EA real)` };
+  if (!sp || !(sp.pu > 0) || !(sp.vmin > 0)) return byPct();
   if (cfg.paperRiskMode === 'sl') return slCostOf(specs, sym, dist, eq, cfg.paperMaxSlCostPct);
-  if (!sp || !(sp.pu > 0) || !(sp.vmin > 0)) return { ok: false, msg: specMiss(specs, symbol) };
   const perLot = dist * sp.pu, budget = eq * cfg.riskPct / 100, step = sp.vstep > 0 ? sp.vstep : sp.vmin, lot = Math.floor(budget / perLot / step + 1e-9) * step;
   if (lot >= sp.vmin) return { ok: true, cost: Math.round(lot * perLot), pct: lot * perLot / eq * 100 };
   const minCost = sp.vmin * perLot, minPct = minCost / eq * 100;
   if (sp.cap > 0 && minPct <= sp.cap) return { ok: true, cost: Math.round(minCost), pct: minPct };
   return { ok: false, cost: minCost, pct: minPct, msg: `lot minimum ${sp.vmin} berisiko ${minPct.toFixed(1)}% saldo simulasi (anggaran ${cfg.riskPct}%); butuh saldo sekitar ${idr(minCost / ((sp.cap > 0 ? sp.cap : cfg.riskPct) / 100))}` };
 };
+// Diagnosa simulasi per simbol: satu kalimat "kenapa belum masuk", dipakai dashboard supaya simulasi tidak terlihat diam.
+function paperWhy(cfg, st, g, sym, pMode, pEl, pSiap, planKey) {
+  const mk = (code, msg) => ({ code, msg, t: Date.now() });
+  if (cfg.paperPlan === false) return mk('off', 'paper plan dimatikan');
+  const pos = st.positions.find(x => x.s === sym), pend = (st.pending || []).find(x => x.s === sym);
+  if (pos) return mk('pos', `posisi paper ${pos.dir} [${pos.kind || 'H1'}] terbuka @${pos.entry}`);
+  if (pend) return mk('pend', `LIMIT ${pend.dir} @${pend.entry} menunggu harga menyentuh entry`);
+  if (st.balance <= 0) return mk('bal', 'saldo simulasi habis (reset atau naikkan modal)');
+  if (st.positions.length + (st.pending || []).length >= cfg.maxOpen) return mk('slot', `slot simulasi penuh (maks ${cfg.maxOpen})`);
+  const cls = cfg.paperCls || 'low', mn = +cfg.m15Min || 6, need = (CLS[cls] || CLS.low).h;
+  if (pMode === 'h1') {
+    if (['TERLEWAT', 'BATAL', 'PASAR SEPI'].includes(g.status)) return mk('plan', `plan H1 ${g.status}; menunggu plan baru`);
+    if (!classPass(g, { cls, minSkor: cfg.paperMinSkor || 70 }, true)) return mk('h1', `H1 ${g.h.ok}/8, kelas "${cls}" butuh ${need}/8`);
+    if (g.sl == null || g.tp1 == null || g.entry == null) return mk('plan', 'plan H1 belum lengkap');
+    if ((g.rr || 0) < cfg.rr) return mk('rr', `R:R 1:${g.rr} di bawah minimum 1:${cfg.rr}`);
+    if (!(g.dir === 'BUY' ? g.entry <= g.lastPx : g.entry >= g.lastPx)) return mk('price', 'harga belum di sisi pasif entry; LIMIT dipasang saat harga di sisi yang benar');
+    if ((st.used || {})[sym + '|H1'] === [g.dir, g.entry, g.sl, g.tp1].join('|')) return mk('used', 'plan H1 ini sudah dipakai; menunggu plan baru');
+    return mk('ready', 'syarat terpenuhi; LIMIT dipasang di putaran berikut');
+  }
+  if (!h4Ok(g, cfg)) return mk('h4', 'arah plan berlawanan dengan tren H4 (gerbang H4 aktif)');
+  if (!hPass(g, { cls, minSkor: cfg.paperMinSkor || 70 })) return mk('h1', `H1 ${g.h.ok}/8, kelas "${cls}" butuh ${need}/8`);
+  if (g.m.ok < mn) return mk('m15', `M15 ${g.m.ok}/7, butuh ${mn}/7`);
+  if (g.m.entry == null) return mk('m15', `M15 ${g.m.ok}/7 tapi entry presisi belum terbentuk`);
+  if ((g.m.rr || 0) < (g.minRR != null ? g.minRR : cfg.rr)) return mk('rr', `R:R M15 1:${g.m.rr} di bawah minimum`);
+  if (pEl && !pSiap) return mk('wait', cfg.m15Go ? 'sudah masuk sekali di plan H1 ini (mode M15 siap hanya sekali per plan); menunggu plan baru' : 'syarat sudah terpenuhi sejak putaran lalu; pemicu hanya saat syarat BARU terpenuhi');
+  return mk('ready', 'syarat M15 terpenuhi; cek log (Brain/ risiko) bila belum masuk');
+}
 const getState = async (store, cfg = DEF) => {
   const s = { ...fresh(), ...((await store.get('state', { type: 'json' }).catch(() => null)) || {}) };
   if (typeof s.balance !== 'number') {
@@ -381,7 +409,7 @@ async function runOnceInner(store, manual, mt5) {
   for (const it of runSymbols) {
     const sym = it.s, prev = st.last[sym] || {};
     const asset = assetOf(sym, it.a);
-    if (!marketOpen(asset)) { if (!prev.closed) ev(st, 'SCN', sym, 'pasar tutup, dilewati'); st.last[sym] = { ...prev, closed: true }; continue; }
+    if (!marketOpen(asset)) { if (!prev.closed) ev(st, 'SCN', sym, 'pasar tutup, dilewati'); st.last[sym] = { ...prev, closed: true }; (st.pwhy = st.pwhy || {})[sym] = { code: 'closed', msg: 'pasar tutup', t: Date.now() }; continue; }
     try {
       const src = await core.pickSource(sym, [cfg.ltf, cfg.htf]), v = (await core.candles(sym, cfg.ltf, 100, 50000, src)).slice(0, -1), vh = await htfData(store, sym, cfg.htf, src);
       if (prev.src && prev.src !== src) ev(st, 'SCN', sym, 'sumber data beralih ke ' + (src === 'exness' ? 'Exness' : 'Twelve Data'));
@@ -514,8 +542,9 @@ async function runOnceInner(store, manual, mt5) {
           }
         }
       }
+      g.lastPx = price; st.pwhy = st.pwhy || {}; st.pwhy[sym] = paperWhy(cfg, st, g, sym, pMode, pEl, pSiap, planKey);
       st.last[sym] = { status: g.status, hOk: g.h.ok, mOk: g.m.ok, price, t: lastT, closed: false, src, elig: eligible, pElig: pEl };
-    } catch (e) { ev(st, 'SCN', sym, 'gagal: ' + String(e.message).slice(0, 80)); }
+    } catch (e) { ev(st, 'SCN', sym, 'gagal: ' + String(e.message).slice(0, 80)); (st.pwhy = st.pwhy || {})[sym] = { code: 'err', msg: 'gagal membaca data: ' + String(e.message).slice(0, 80), t: Date.now() }; }
   }
   st.lastRun = Date.now();
   await store.setJSON('state', st);

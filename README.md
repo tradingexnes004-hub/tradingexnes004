@@ -386,3 +386,22 @@ Panel baru **🎛 Metode eksekusi** (hanya pemilik) di Control Tower, di atas Tr
 - Penjaga order ganda di server: bila order otomatis lama masih LIVE sementara varian Lab LIVE, order varian Lab DITAHAN dan dicatat.
 - Email: bila Resend membalas HTTP 429 (batas 10 permintaan per detik), pengiriman dicoba sekali lagi setelah 1,3 detik.
 - Tetap perlu: EA v1.72, gerbang server (AUTO_TRADE_ENABLED, MT5_ORDERS_ENABLED, MT5_ALLOW_LIVE), EA terhubung (laporan akun < 60 detik), input EA MaxTotalActive >= maks posisi aktif dan DryRun=false untuk live.
+
+## Pembaruan v14zb: simulasi mandiri + cadangan Google Sheets
+
+**Simulasi (paper) tidak lagi bergantung pada akun real.**
+- Penyebab simulasi diam: dengan opsi "Samakan dengan real" atau risiko "biaya SL", paper menolak entry bila EA tidak melaporkan spesifikasi simbol (MT5 mati, ekuitas 0, simbol belum dilaporkan). Sekarang paper otomatis memakai risiko % saldo simulasi untuk simbol tanpa data EA.
+- Filter spread 15% dari SL dihapus dari paper, Lab live, dan EA (`MaxSpreadPctOfSL` dihapus) supaya BNB bisa masuk di akun real.
+- Kartu baru **🧪 Simulasi paper** di Control Tower: status AI memantau, mode efektif, dan satu kalimat alasan per simbol ("kenapa belum masuk"). Tombol "Nyalakan simulasi mandiri".
+- Label "Mode paper" di Alur eksekusi real kini memakai mode efektif (ikut real bila "Samakan dengan real" aktif). Saat metode = varian Lab, panel plan M15 menjelaskan bahwa ia tidak dipakai.
+
+**Cadangan Google Sheets (opsional).**
+- Pasang `exness/GoogleSheetSync.gs` di Apps Script (langkah di komentar atas file), isi `GSHEET_URL` dan `GSHEET_TOKEN` di Netlify.
+- Tiap putaran, bila ada perubahan: snapshot (pengaturan, plan terkunci, posisi, history paper, config dan state M15 Lab) dan riwayat trade ke sheet `history_paper`.
+- Aplikasi baru yang kosong memulihkan otomatis dari Sheet yang sama. Keamanan: setelah pemulihan, eksekusi real dan Lab live dalam keadaan MATI + dry-run; nyalakan ulang manual.
+- Tombol manual "Sinkron sekarang" dan "Pulihkan dari Sheet" ada di kartu 🗂 Cadangan Google Sheets (pemilik saja).
+
+## Pembaruan v14zc: data XAU/forex saat pasar tutup tetap dari Exness
+- Penyebab kartu XAU/USD menampilkan error Twelve Data ("run out of API credits"): mode `DATA_SOURCE=auto` hanya memakai Exness bila tick EA berumur kurang dari `EA_STALE_MIN` (2 menit). Saat akhir pekan forex/emas tutup, tick terakhir otomatis lebih tua dari itu, sehingga data dialihkan ke Twelve Data yang kreditnya habis. Kripto (BTC/ETH) buka 24/7 jadi tetap Exness.
+- Sekarang saat pasar tutup, data terakhir dari EA tetap dipakai (maksimal 4 hari). Saat pasar buka, aturan lama berlaku: tick basi = EA mati, jadi pindah ke Twelve Data.
+- Kartu error kini menyebut alasan Exness tidak dipakai (mis. "EA belum pernah mengirim GBPUSD").
