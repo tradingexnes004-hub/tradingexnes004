@@ -279,4 +279,63 @@ addAd('ad27', 'ADAPT SPREAD+PANAS', 'Spread maks 20% dari SL; sesi panas (vx >= 
 addAd('ad28', 'ADAPT LENGKAP', 'Volatilitas rendah: trailing 1 ATR(H1) setelah +1R. Normal: impas +1R. Sesi panas: SL 1.5x dan ukuran 0.67x. Lonjakan: jeda.', { hot: HOTS, vxHot: 1.2, vxHigh: 1.6, modes: { LOW: { trail: 1, trailAt: 1 }, NORMAL: { beR: 1 }, HOT: { slMul: 1.5, sizeMul: 0.67, beR: 0.8 }, HIGH: SKIP } });
 addAd('ad29', 'ADAPT LENGKAP+SPREAD', 'Seperti ADAPT LENGKAP dengan SL dasar 0.8 ATR(H1) dan spread maks 15% dari SL.', { riskAtr: 0.8, sprMaxR: 0.15, hot: HOTS, vxHot: 1.2, vxHigh: 1.6, modes: { LOW: { trail: 1, trailAt: 1 }, NORMAL: { beR: 1 }, HOT: { slMul: 1.5, sizeMul: 0.67, beR: 0.8 }, HIGH: SKIP } });
 addAd('ad30', 'ADAPT LENGKAP-TAHAN', 'Volatilitas rendah: tahan sampai tren H4 berbalik dengan trailing. Normal: keluar dini bila setup gagal. Sesi panas: berhati-hati. Lonjakan: jeda. Spread maks 15%, anti-sideways.', { sprMaxR: 0.15, erMin: 0.25, hot: HOTS, vxHot: 1.2, vxHigh: 1.6, modes: { LOW: { exit: 'h4', trail: 1, trailAt: 1 }, NORMAL: { early: { bars: 8, mfe: 0.3, adv: 0.6 } }, HOT: { slMul: 1.5, sizeMul: 0.67, beR: 0.8 }, HIGH: SKIP } });
+
+// ===== 150 varian generasi baru (masing-masing 50), diturunkan dari 3 pemenang uji mundur sebelumnya:
+//  ADAPT SPREAD<=0.10R, ADAPT SESI-ASIA-NY, dan 3A SL0.7. Dipilih dari pola yang paling kuat di seluruh log lama:
+//  (1) sesi OVL (jam 12-16 data) adalah sumber kerugian terbesar -> dilarang di semua 150 varian ini;
+//  (2) vx (lonjakan volatilitas) 1.5-2.0 adalah "sweet spot"; <1.0 (sepi) dan >=3.0 (spike berita) sama-sama buruk;
+//  (3) keluarga 3A (mtf) dulu buta sesi -> sekarang dicangkok larangan sesi yang sama.
+// Semua tetap paper-only (on:true di M15 Lab) sampai dipilih manual sebagai Varian Live di Control Tower -> baru dieksekusi EA MT5.
+
+// ---- Keluarga 1: ADAPT SPREAD-VX (50) — turunan ADAPT SPREAD<=0.10R + pita vx dua sisi + larangan sesi OVL.
+const VXB1 = [
+  { lo: 1.5, hi: 2.0, tag: 'VX1.5-2.0' }, { lo: 1.2, hi: 2.2, tag: 'VX1.2-2.2' }, { lo: 1.3, hi: 2.5, tag: 'VX1.3-2.5' },
+  { lo: 1.0, hi: 2.0, tag: 'VX1.0-2.0' }, { lo: 1.5, hi: 3.0, tag: 'VX1.5-3.0' }
+];
+const SPC1 = [0.06, 0.08, 0.10, 0.12, 0.15];
+const SES1 = [
+  { tag: 'ASIA-NY-LATE', m: { LDN: SKIP, OVL: SKIP } },
+  { tag: 'NY-LATE', m: { ASIA: SKIP, LDN: SKIP, OVL: SKIP } }
+];
+(() => { let n = 1; for (const sp of SPC1) for (const vb of VXB1) for (const so of SES1) {
+  const id = 'asx' + String(n).padStart(2, '0'), nm = `ADAPT SPREAD-VX ${String(n).padStart(2, '0')} (SPR${sp}/${vb.tag}/${so.tag})`;
+  addAd(id, nm, `Turunan ADAPT SPREAD<=0.10R (SL dasar 0.7 ATR H1): tidak masuk bila spread > ${Math.round(sp * 100)}% dari SL; hanya masuk bila vx di ${vb.lo}-${vb.hi} (di luar itu dijeda); hanya sesi ${so.tag} (OVL selalu dilarang, terbukti sumber kerugian terbesar di uji sebelumnya).`,
+    { riskAtr: 0.7, sprMaxR: sp, vxLow: vb.lo, vxHigh: vb.hi, modes: { LOW: SKIP, HIGH: SKIP }, sesModes: so.m });
+  n++;
+} })();
+
+// ---- Keluarga 2: ADAPT SESI-PRIME (50) — turunan ADAPT SESI-ASIA-NY (WR 86% tapi baru 7 trade) + batas vx atas + pemicu M15/H1.
+const SES2 = [
+  { tag: 'ASIA-NY', m: { LDN: SKIP, OVL: SKIP, LATE: SKIP } },
+  { tag: 'NY-LATE', m: { ASIA: SKIP, LDN: SKIP, OVL: SKIP } },
+  { tag: 'ASIA-NY-LATE', m: { LDN: SKIP, OVL: SKIP } },
+  { tag: 'ASIA-LATE', m: { LDN: SKIP, OVL: SKIP, NY: SKIP } },
+  { tag: 'LDN-NY-LATE', m: { ASIA: SKIP, OVL: SKIP } }
+];
+const VXCAP2 = [1.8, 2.0, 2.2, 2.5, 3.0];
+const TRIG2 = [{ tag: 'M15', base: { trigger: 'm15' } }, { tag: 'H1', base: { trigger: 'h1' } }];
+(() => { let n = 1; for (const so of SES2) for (const vc of VXCAP2) for (const tg of TRIG2) {
+  const id = 'asp' + String(n).padStart(2, '0'), nm = `ADAPT SESI-PRIME ${String(n).padStart(2, '0')} (${so.tag}/VX<=${vc}/${tg.tag})`;
+  addAd(id, nm, `Turunan ADAPT SESI-ASIA-NY: hanya masuk di sesi ${so.tag}; dijeda bila vx >= ${vc} (lonjakan/berita); pemicu entry ${tg.tag === 'H1' ? 'H1 baru searah H4 (lebih awal)' : 'M15 berbalik searah (seperti semula)'}.`,
+    { riskAtr: 0.8, vxHigh: vc, modes: { HIGH: SKIP }, sesModes: so.m, base: tg.base });
+  n++;
+} })();
+
+// ---- Keluarga 3: 3A SL-REGIME (50) — turunan 3A SL0.7 + ambang 'siap' H1 lebih ketat + larangan sesi LDN/OVL dicangkok dari keluarga ADAPT.
+const READY3 = [
+  { tag: 'ALIGNED', p: { ready: 'aligned' } },
+  { tag: 'FRESH2', p: { ready: 'fresh', freshBars: 2 } },
+  { tag: 'FRESH3', p: { ready: 'fresh', freshBars: 3 } },
+  { tag: 'FRESH6', p: { ready: 'fresh', freshBars: 6 } },
+  { tag: 'FRESH8', p: { ready: 'fresh', freshBars: 8 } }
+];
+const SL3 = [0.5, 0.6, 0.7, 0.8, 0.9];
+const TRIG3 = [{ tag: 'M15', trigger: 'm15' }, { tag: 'H1', trigger: 'h1' }];
+(() => { let n = 1; for (const sl of SL3) for (const rd of READY3) for (const tg of TRIG3) {
+  const id = 'm3r' + String(n).padStart(2, '0'), nm = `3A SL-REGIME ${String(n).padStart(2, '0')} (SL${sl}/${rd.tag}/${tg.tag})`;
+  addMt(id, nm, `Turunan 3A SL0.7: SL ${sl} ATR(H1); H1 dianggap 'siap' ${rd.tag === 'ALIGNED' ? 'bila searah H4 (longgar, seperti semula)' : 'bila baru berbalik searah H4 dalam ' + rd.p.freshBars + ' candle (lebih awal/ketat)'}; pemicu di ${tg.tag}. TAMBAHAN baru: hanya sesi ASIA/NY/LATE (LDN & OVL dilarang -- sumber kerugian terbesar di seluruh log lama; keluarga 3A dulu tidak punya filter ini sama sekali).`,
+    { riskAtr: sl, trigger: tg.trigger, sess: [16, 7], ...rd.p });
+  n++;
+} })();
+
 module.exports = { SIGS, EXTRA, guardSl, htfDir, h1Trend, volRatio, impulse, retest, effRatio };
