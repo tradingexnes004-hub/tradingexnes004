@@ -122,19 +122,8 @@ const SIGS = {
   }
 };
 
-const base = { on: true, hMin: 5, mMin: 0, exit: 'tp', tpR: 2, beR: 1, room: false, sess: [7, 20], cool: 4, reject: false, maxOpen: 3 };
-const EXTRA = {
-  rt15: { ...base, name: 'M15-RETEST', desc: 'Level swing M15 ditembus lalu di-retest; masuk di candle penolakan, searah H1. TP 2R + BE.', entry: 'sig', sig: 'rt15' },
-  rth1: { ...base, name: 'M15-RETEST-H1', desc: 'Level swing H1 ditembus lalu di-retest di M15 dengan candle penolakan. TP 2R + BE.', entry: 'sig', sig: 'rth1' },
-  srrej: { ...base, name: 'M15-PINBAR-SR', desc: 'Pin bar menolak support/resistance M15 atau H1, searah H1. TP 2R + BE.', entry: 'sig', sig: 'srrej' },
-  vfol: { ...base, name: 'M15-VOL-IKUT', desc: 'Ikut candle volume besar yang menembus 10 candle terakhir, searah H1. TP 2R + BE.', entry: 'sig', sig: 'vfol', volX: 1.8 },
-  vret: { ...base, name: 'M15-VOL-RETEST', desc: 'Candle volume besar, lalu LIMIT di 50% candle impuls (menunggu koreksi). TP 2R + BE.', entry: 'sig', sig: 'vret', volX: 1.8 },
-  vzon: { ...base, name: 'M15-VOL-ZONA', desc: 'Candle volume besar saat harga berada di zona plan H1. TP 2R + BE.', entry: 'sig', sig: 'vzon', volX: 1.8 },
-  emap: { ...base, name: 'M15-EMA-PULLBACK', desc: 'Pullback ke EMA20 M15 searah tren EMA H1 (tanpa God 62). TP 2R + BE.', entry: 'sig', sig: 'emap', hMin: 0 },
-  dcb: { ...base, name: 'M15-BREAKOUT20', desc: 'Breakout 20 candle searah tren EMA H1 (tanpa God 62), SL 1.5 ATR. TP 2R + BE.', entry: 'sig', sig: 'dcb', hMin: 0 },
-  tp15: { ...base, name: 'M15-ASIS-TP1.5', desc: 'Entry ASIS (market 6/7), tetapi TP 1.5R dan BE di +0.8R. Menguji target yang lebih dekat.', entry: 'market', sig: null, mMin: 6, tpR: 1.5, beR: 0.8, sess: null, cool: 0 },
-  trail: { ...base, name: 'M15-ASIS-TRAIL', desc: 'Entry ASIS, tanpa TP tetap: SL mengekor 1.5 ATR setelah +1R; keluar bila SL mengekor kena atau God 62 berbalik.', entry: 'market', sig: null, mMin: 6, exit: 'g62', tpR: 0, beR: 0, trail: 1.5, trailAt: 1, sess: null, cool: 0 }
-};
+// Catatan: 10 plan M15 tambahan (rt15, rth1, srrej, vfol, vret, vzon, emap, dcb, tp15, trail) sudah DIHAPUS -- semuanya WR <= 50% di uji maju.
+const EXTRA = {};
 
 // Uji Trading God62 Baru: stop-and-reverse seperti strategy TradingView "God 62 PERSONAL" (selalu ada posisi; masuk saat God 62 M15x8 berbalik, keluar saat berbalik lagi).
 // 1R virtual = riskAtr x ATR(14) M15, hanya untuk membandingkan dengan plan lain. Varian tanpa SL meniru TradingView apa adanya.
@@ -178,6 +167,8 @@ const addFam = (id, fam, p) => {
   { riskAtr: 2, tpR: 1.5, beR: 0.8 }, { riskAtr: 2, tpR: 1.5, trendFilter: true }, { riskAtr: 2, tpR: 1.5, erMin: 0.25 },
   { riskAtr: 2, tpR: 2, trail: 1.5, trailAt: 1 }
 ].forEach((p, i) => addFam('g62P' + String(i + 1).padStart(2, '0'), 'target', p));
+// Hapus varian G62-TR/G62-TP yang WR <= 50% di uji maju (hanya g62T04, g62T09 yang lolos; semua g62P gagal).
+['g62P01', 'g62P02', 'g62P03', 'g62P04', 'g62P05', 'g62P06', 'g62P07', 'g62P08', 'g62P09', 'g62P10', 'g62P11', 'g62P12', 'g62P13', 'g62P14', 'g62P15', 'g62T01', 'g62T02', 'g62T03', 'g62T05', 'g62T06', 'g62T07', 'g62T08', 'g62T10', 'g62T11', 'g62T12', 'g62T13', 'g62T14', 'g62T15'].forEach(id => { delete EXTRA[id]; });
 // tiga varian awal ditandai sebagai pembanding
 ['g62tv', 'g62sl', 'g62tf'].forEach(id => { EXTRA[id].fam = 'base'; });
 // Rasio efisiensi Kaufman: 1 = bergerak lurus, mendekati 0 = bolak-balik (sideways).
@@ -202,44 +193,18 @@ function guardSl(dir, entry, sl, A, pad = 0) {
 // Counter-flip God 62 M15 TIDAK menutup posisi (itu kebisingan di arah tren).
 const TRB = { on: true, entry: 'trend', fam: 'trend', hardSl: true, sig: 'both', riskAtr: 1, strMin: 0.3, slope: true, erMin: 0, trail: 0, trailAt: 1, beR: 0, tpR: 0, weak: 0, early: null, sess: null };
 const addTr = (id, name, desc, p) => { EXTRA[id] = { ...TRB, name, desc, ...p }; };
-addTr('trPB', 'TREN-H1 PULLBACK', 'Masuk searah tren H1 saat pullback selesai (God 62 M15 berbalik searah tren). SL 1 ATR(H1). Keluar saat tren H1 berbalik atau kena SL. Tanpa membalik arah.', { sig: 'pb' });
-addTr('trRV', 'TREN-H1 IKUT BERBALIK', 'Hanya mengikuti pembalikan tren H1: saat EMA20/EMA50 H1 berbalik, tutup posisi lama dan langsung ikut arah baru (jual saat tren berbalik turun). SL 1 ATR(H1).', { sig: 'rev' });
-addTr('trBO', 'TREN-H1 PULLBACK+BALIK', 'Gabungan: masuk di pullback searah tren dan ikut berbalik saat tren H1 berbalik. SL 1 ATR(H1). Dasar keluarga ini.', {});
-addTr('trTR', 'TREN-H1 +TRAIL', 'Dasar + trailing 1 ATR(H1) setelah untung +1R.', { trail: 1, trailAt: 1 });
-addTr('trWK', 'TREN-H1 +DETEKSI-MELEMAH', 'Dasar + keluar dini saat tren H1 melemah (jarak EMA20-EMA50 menyusut di bawah 0.15 ATR setelah sebelumnya kuat) sebelum benar-benar berbalik.', { weak: 0.15 });
-addTr('trEA', 'TREN-H1 +DETEKSI-RUGI', 'Dasar + keluar dini bila setelah 8 candle M15 posisi belum pernah untung >= 0.3R dan sudah rugi >= 0.6R (setup gagal), sebelum SL penuh.', { early: { bars: 8, mfe: 0.3, adv: 0.6 } });
-addTr('trER', 'TREN-H1 +ANTI-SIDEWAYS', 'Dasar + hanya masuk bila pasar M15 bergerak searah (efisiensi harga 20 candle >= 0.30).', { erMin: 0.3 });
-addTr('trST', 'TREN-H1 +TREN-KUAT', 'Dasar + masuk pullback hanya bila tren H1 kuat (jarak EMA >= 0.6 ATR dan EMA50 searah).', { strMin: 0.6 });
-addTr('trBE', 'TREN-H1 +BE', 'Dasar + SL digeser ke impas setelah untung +1R.', { beR: 1 });
-addTr('trT2', 'TREN-H1 +TP2R', 'Dasar + TP 2R (ambil untung) selain keluar saat tren berbalik.', { tpR: 2 });
-addTr('trS15', 'TREN-H1 SL1.5', 'Dasar dengan SL lebih lebar: 1.5 ATR(H1).', { riskAtr: 1.5 });
-addTr('trS07', 'TREN-H1 SL0.7', 'Dasar dengan SL lebih rapat: 0.7 ATR(H1).', { riskAtr: 0.7 });
 addTr('trAD', 'TREN-H1 ADAPTIF', 'Gabungan semua penyaring: trailing 1 ATR(H1) + deteksi tren melemah + deteksi setup rugi dini + anti-sideways + impas +1R. Paling responsif terhadap kondisi pasar; trade lebih sedikit.', { trail: 1, trailAt: 1, weak: 0.15, early: { bars: 8, mfe: 0.3, adv: 0.6 }, erMin: 0.25, beR: 1 });
 // ---- Keluarga 3 ACUAN (God 62 di tiga timeframe): H4 = TREN (arah), H1 = SINYAL siap (God 62 H1 searah H4), M15 = PEMICU entry (God 62 M15 berbalik searah).
 // Satu gagasan per varian: definisi siap (searah / baru berbalik), pemicu, aturan keluar (H1, H4, M15), SL dalam ATR(H1) atau ATR(H4), trailing, TP, impas, penyaring.
 const MTB = { on: true, entry: 'mtf', fam: 'mtf', hardSl: true, ready: 'aligned', freshBars: 3, trigger: 'm15', exit: 'h1', reverse: false, unit: 'h1', riskAtr: 1, alt4: 240, alt1: 60, alt15: 15, trail: 0, trailAt: 1, beR: 0, tpR: 0, erMin: 0, early: null, sess: null };
 const addMt = (id, name, desc, p) => { EXTRA[id] = { ...MTB, name, desc, ...p }; };
 const EARLY = { bars: 8, mfe: 0.3, adv: 0.6 };
-addMt('m3a01', '3A H4-H1-M15 DASAR', 'H4 = arah tren; H1 siap bila God 62 H1 searah H4; entry saat God 62 M15 berbalik searah. Keluar saat God 62 H1 berbalik. SL 1 ATR(H1).', {});
 addMt('m3a02', '3A KELUAR-H4', 'Dasar, tetapi keluar hanya saat tren H4 berbalik (menahan lebih lama). SL 1.5 ATR(H1).', { exit: 'h4', riskAtr: 1.5 });
-addMt('m3a03', '3A KELUAR-M15', 'Dasar, tetapi keluar cepat saat God 62 M15 berbalik melawan. SL 1 ATR(H1).', { exit: 'm15' });
-addMt('m3a04', '3A H1-BARU-BALIK3', 'H1 dianggap siap hanya bila baru berbalik searah H4 dalam 3 candle H1 terakhir (awal gelombang). Keluar saat H1 berbalik.', { ready: 'fresh', freshBars: 3 });
 addMt('m3a05', '3A H1-BARU-BALIK6+H4', 'H1 siap bila berbalik searah H4 dalam 6 candle H1 terakhir; keluar saat tren H4 berbalik. SL 1.5 ATR(H1).', { ready: 'fresh', freshBars: 6, exit: 'h4', riskAtr: 1.5 });
 addMt('m3a06', '3A +TRAIL', 'Dasar + trailing 1 ATR(H1) setelah untung +1R.', { trail: 1, trailAt: 1 });
-addMt('m3a07', '3A +TP2R', 'Dasar + TP 2R.', { tpR: 2 });
-addMt('m3a08', '3A +BE', 'Dasar + SL ke impas setelah untung +1R.', { beR: 1 });
-addMt('m3a09', '3A SL0.7', 'Dasar dengan SL rapat 0.7 ATR(H1).', { riskAtr: 0.7 });
-addMt('m3a10', '3A SL1.5', 'Dasar dengan SL 1.5 ATR(H1).', { riskAtr: 1.5 });
-addMt('m3a11', '3A SL2', 'Dasar dengan SL lebar 2 ATR(H1).', { riskAtr: 2 });
 addMt('m3a12', '3A IKUT-BERBALIK-H4', 'Keluar saat tren H4 berbalik dan langsung ikut arah baru bila H1 sudah searah (jual saat tren H4 berbalik turun). SL 1.5 ATR(H1).', { exit: 'h4', reverse: true, riskAtr: 1.5 });
-addMt('m3a13', '3A +ANTI-SIDEWAYS', 'Dasar + hanya masuk bila M15 bergerak searah (efisiensi 20 candle >= 0.30).', { erMin: 0.3 });
-addMt('m3a14', '3A +DETEKSI-RUGI', 'Dasar + keluar dini bila setelah 8 candle M15 belum pernah untung 0.3R dan sudah rugi 0.6R.', { early: EARLY });
-addMt('m3a15', '3A H4-8JAM', 'Tren memakai God 62 pada candle 8 jam (lebih lambat dan stabil), keluar saat tren berbalik. SL 1.5 ATR(H1).', { alt4: 480, exit: 'h4', riskAtr: 1.5 });
-addMt('m3a16', '3A PEMICU-H1', 'Masuk saat H1 baru berbalik searah H4 dan M15 sudah searah (pemicu ada di H1, bukan M15). Keluar saat H1 berbalik.', { trigger: 'h1' });
-addMt('m3a17', '3A M15-HALUS', 'Pemicu M15 memakai God 62 candle 30 menit (lebih halus, sinyal palsu lebih sedikit). Keluar saat H1 berbalik.', { alt15: 30 });
 addMt('m3a18', '3A SL-ATR-H4', 'SL dan trailing memakai ATR(H4): SL 0.5 ATR(H4), trailing 0.5 ATR(H4) setelah +1R; keluar saat tren H4 berbalik.', { unit: 'h4', riskAtr: 0.5, trail: 0.5, trailAt: 1, exit: 'h4' });
 addMt('m3a19', '3A ADAPTIF', 'Gabungan: trailing 1 ATR(H1) + impas +1R + deteksi rugi dini + anti-sideways. Keluar saat H1 berbalik. Trade sedikit, paling responsif.', { trail: 1, trailAt: 1, beR: 1, early: EARLY, erMin: 0.25 });
-addMt('m3a20', '3A KETAT', 'Syarat paling ketat: H1 baru berbalik (2 candle), anti-sideways, TP 3R, impas +1R. Keluar saat H1 berbalik.', { ready: 'fresh', freshBars: 2, erMin: 0.3, tpR: 3, beR: 1 });
 // ---- Keluarga ADAPTIF (30 varian): metode BERUBAH menurut kondisi pasar. Dasar = 3 acuan (H4 tren, H1 siap, M15 pemicu).
 // Tiap candle M15 sistem mengukur: (1) lonjakan volatilitas vx = rata-rata true range 4 candle M15 terakhir / rata-rata 40 candle sebelumnya,
 // (2) sesi (jam data broker ~UTC: ASIA 0-7, LDN 7-12, OVL 12-16, NY 16-21, LATE 21-24), (3) spread terhadap jarak SL.
@@ -249,36 +214,8 @@ const AD = { on: true, entry: 'adapt', fam: 'adapt', hardSl: true, ready: 'align
   base: { slMul: 1, sizeMul: 1, trail: 0, trailAt: 1, beR: 0, tpR: 0, exit: 'h1', trigger: 'm15', breakN: 8, early: null, skip: false }, modes: {}, sesModes: {} };
 const addAd = (id, name, desc, p) => { EXTRA[id] = { ...AD, name, desc, ...p, base: { ...AD.base, ...(p.base || {}) } }; };
 const DEF = { slMul: 1.5, sizeMul: 0.67, beR: 0.8 }, HOTS = ['LDN', 'OVL', 'NY'], SKIP = { skip: true }, EARLY2 = { bars: 6, mfe: 0.3, adv: 0.6 };
-addAd('ad01', 'ADAPT JEDA-VOL1.5', 'Dasar 3 acuan; saat lonjakan volatilitas (vx >= 1.5) tidak membuka posisi baru (jeda).', { modes: { HIGH: SKIP } });
-addAd('ad02', 'ADAPT JEDA-VOL1.8', 'Jeda hanya saat lonjakan besar (vx >= 1.8).', { vxHigh: 1.8, modes: { HIGH: SKIP } });
-addAd('ad03', 'ADAPT JEDA-VOL1.3', 'Jeda lebih sering (vx >= 1.3).', { vxHigh: 1.3, modes: { HIGH: SKIP } });
-addAd('ad04', 'ADAPT JEDA-SESI-PANAS', 'Jeda di sesi LDN/OVL/NY bila vx >= 1.2, dan di semua sesi bila vx >= 1.6.', { hot: HOTS, vxHot: 1.2, vxHigh: 1.6, modes: { HOT: SKIP, HIGH: SKIP } });
-addAd('ad05', 'ADAPT JEDA-BUKA-SESI', 'Tidak masuk 45 menit pertama sesi London (07:00) dan New York (13:30) jam data, saat spike dan spread melebar.', { blackout: [[420, 465], [810, 855]] });
-addAd('ad06', 'ADAPT VOL-SL1.5', 'Saat volatil (vx >= 1.5): SL 1.5x lebih lebar dan ukuran posisi 0.67x (risiko per trade turun).', { modes: { HIGH: { slMul: 1.5, sizeMul: 0.67 } } });
-addAd('ad07', 'ADAPT VOL-SL2', 'Saat volatil: SL 2x lebih lebar dan ukuran posisi 0.5x. Dasar SL 0.7 ATR(H1) seperti varian 3A SL0.7.', { riskAtr: 0.7, modes: { HIGH: { slMul: 2, sizeMul: 0.5 } } });
-addAd('ad08', 'ADAPT VOL-SL1.5+BE', 'Saat volatil: SL 1.5x, ukuran 0.5x, impas di +0.8R.', { modes: { HIGH: { slMul: 1.5, sizeMul: 0.5, beR: 0.8 } } });
-addAd('ad09', 'ADAPT SESI-PANAS-LEBAR', 'Sesi panas (LDN/OVL/NY, vx >= 1.2): SL 1.5x dan ukuran 0.67x; lonjakan besar (vx >= 1.6) di semua sesi: SL 2x dan ukuran 0.5x.', { hot: HOTS, vxHot: 1.2, vxHigh: 1.6, modes: { HOT: { slMul: 1.5, sizeMul: 0.67 }, HIGH: { slMul: 2, sizeMul: 0.5 } } });
-addAd('ad10', 'ADAPT SL-IKUT-VOL', 'SL mengikuti volatilitas saat ini: satuan = maksimum(ATR H1, 2.2 x ATR M15), 0.8 satuan; saat volatil ukuran posisi 0.67x.', { slSrc: 'max', riskAtr: 0.8, modes: { HIGH: { sizeMul: 0.67 } } });
-addAd('ad11', 'ADAPT VOL-CEPAT-1R', 'Saat volatil: ambil untung cepat TP 1R dan impas di +0.5R (lonjakan sering berbalik).', { modes: { HIGH: { tpR: 1, beR: 0.5 } } });
 addAd('ad12', 'ADAPT VOL-TP1.5+TRAIL', 'Saat volatil: TP 1.5R dengan trailing 0.7 ATR(H1) setelah +0.7R.', { modes: { HIGH: { tpR: 1.5, trail: 0.7, trailAt: 0.7 } } });
-addAd('ad13', 'ADAPT VOL-KELUAR-M15', 'Saat volatil: keluar cepat saat God 62 M15 berbalik, TP 1.5R.', { modes: { HIGH: { exit: 'm15', tpR: 1.5 } } });
-addAd('ad14', 'ADAPT SESI-PANAS-CEPAT', 'Sesi panas (vx >= 1.2): TP 1.2R dan keluar dini bila setelah 6 candle belum pernah untung 0.3R dan sudah rugi 0.6R.', { hot: HOTS, vxHot: 1.2, modes: { HOT: { tpR: 1.2, early: EARLY2 } } });
-addAd('ad15', 'ADAPT VOL-BREAKOUT8', 'Saat volatil: tidak memakai flip M15 (rawan palsu), masuk hanya bila harga menembus high/low 8 candle M15 searah tren H4.', { modes: { HIGH: { trigger: 'break', breakN: 8 } } });
-addAd('ad16', 'ADAPT VOL-BREAKOUT12', 'Saat volatil: pemicu breakout 12 candle, SL 1.5x.', { modes: { HIGH: { trigger: 'break', breakN: 12, slMul: 1.5 } } });
-addAd('ad17', 'ADAPT PANAS-BREAKOUT', 'Sesi panas atau volatil: pemicu breakout 8 candle dan ukuran 0.67x.', { hot: HOTS, vxHot: 1.2, modes: { HOT: { trigger: 'break', breakN: 8, sizeMul: 0.67 }, HIGH: { trigger: 'break', breakN: 8, sizeMul: 0.67 } } });
-addAd('ad18', 'ADAPT SELALU-BREAKOUT', 'Pembanding: pemicu breakout 8 candle di semua kondisi (tanpa flip M15).', { base: { trigger: 'break', breakN: 8 } });
-addAd('ad19', 'ADAPT SESI-LDN-JEDA', 'London pagi dijeda; OVL dan NY dengan SL 1.5x dan ukuran 0.67x; ASIA dan LATE metode dasar (tahan sampai H1 berbalik).', { sesModes: { LDN: SKIP, OVL: DEF, NY: DEF } });
 addAd('ad20', 'ADAPT SESI-ASIA-NY', 'Hanya masuk di sesi ASIA, NY, dan LATE (jeda di LDN dan OVL).', { sesModes: { LDN: SKIP, OVL: SKIP } });
-addAd('ad21', 'ADAPT SESI-LDN-HATI2', 'Hanya London pagi yang dibuat berhati-hati: SL 1.5x, ukuran 0.67x, impas +0.8R; lainnya dasar.', { sesModes: { LDN: DEF } });
-addAd('ad22', 'ADAPT SESI-NY-HATI2', 'Hanya New York yang dibuat berhati-hati: SL 1.5x, ukuran 0.67x, impas +0.8R; lainnya dasar.', { sesModes: { NY: DEF } });
-addAd('ad23', 'ADAPT UKURAN-SESI', 'Ukuran posisi menurut sesi: ASIA 1, LDN 0.5, OVL 0.5, NY 0.75, LATE 1 (metode sama).', { sesSize: { ASIA: 1, LDN: 0.5, OVL: 0.5, NY: 0.75, LATE: 1 } });
-addAd('ad24', 'ADAPT SPREAD<=0.10R', 'Dasar SL 0.7 ATR(H1); tidak masuk bila spread > 10% dari jarak SL (spread melebar saat volatil).', { riskAtr: 0.7, sprMaxR: 0.1 });
-addAd('ad25', 'ADAPT SPREAD-LEBARKAN', 'Bila spread melebar, SL dilebarkan agar spread maksimal 8% dari SL; tidak masuk bila tetap > 15%.', { sprMaxR: 0.15, sprWiden: 0.08 });
-addAd('ad26', 'ADAPT SPREAD+JEDA-VOL', 'Spread maks 10% dari SL dan jeda saat vx >= 1.5.', { sprMaxR: 0.1, modes: { HIGH: SKIP } });
-addAd('ad27', 'ADAPT SPREAD+PANAS', 'Spread maks 20% dari SL; sesi panas (vx >= 1.2) SL 1.5x dan ukuran 0.67x.', { sprMaxR: 0.2, hot: HOTS, vxHot: 1.2, modes: { HOT: { slMul: 1.5, sizeMul: 0.67 } } });
-addAd('ad28', 'ADAPT LENGKAP', 'Volatilitas rendah: trailing 1 ATR(H1) setelah +1R. Normal: impas +1R. Sesi panas: SL 1.5x dan ukuran 0.67x. Lonjakan: jeda.', { hot: HOTS, vxHot: 1.2, vxHigh: 1.6, modes: { LOW: { trail: 1, trailAt: 1 }, NORMAL: { beR: 1 }, HOT: { slMul: 1.5, sizeMul: 0.67, beR: 0.8 }, HIGH: SKIP } });
-addAd('ad29', 'ADAPT LENGKAP+SPREAD', 'Seperti ADAPT LENGKAP dengan SL dasar 0.8 ATR(H1) dan spread maks 15% dari SL.', { riskAtr: 0.8, sprMaxR: 0.15, hot: HOTS, vxHot: 1.2, vxHigh: 1.6, modes: { LOW: { trail: 1, trailAt: 1 }, NORMAL: { beR: 1 }, HOT: { slMul: 1.5, sizeMul: 0.67, beR: 0.8 }, HIGH: SKIP } });
-addAd('ad30', 'ADAPT LENGKAP-TAHAN', 'Volatilitas rendah: tahan sampai tren H4 berbalik dengan trailing. Normal: keluar dini bila setup gagal. Sesi panas: berhati-hati. Lonjakan: jeda. Spread maks 15%, anti-sideways.', { sprMaxR: 0.15, erMin: 0.25, hot: HOTS, vxHot: 1.2, vxHigh: 1.6, modes: { LOW: { exit: 'h4', trail: 1, trailAt: 1 }, NORMAL: { early: { bars: 8, mfe: 0.3, adv: 0.6 } }, HOT: { slMul: 1.5, sizeMul: 0.67, beR: 0.8 }, HIGH: SKIP } });
 
 // ===== 150 varian generasi baru (masing-masing 50), diturunkan dari 3 pemenang uji mundur sebelumnya:
 //  ADAPT SPREAD<=0.10R, ADAPT SESI-ASIA-NY, dan 3A SL0.7. Dipilih dari pola yang paling kuat di seluruh log lama:
@@ -303,6 +240,8 @@ const SES1 = [
     { riskAtr: 0.7, sprMaxR: sp, vxLow: vb.lo, vxHigh: vb.hi, modes: { LOW: SKIP, HIGH: SKIP }, sesModes: so.m });
   n++;
 } })();
+// Hapus turunan ADAPT SPREAD-VX yang WR <= 50% di uji maju (kebanyakan sampelnya masih sangat kecil / 0 trade karena filter terlalu ketat).
+['asx01', 'asx09', 'asx11', 'asx19', 'asx21', 'asx29', 'asx31', 'asx39', 'asx41', 'asx49'].forEach(id => { delete EXTRA[id]; });
 
 // ---- Keluarga 2: ADAPT SESI-PRIME (50) — turunan ADAPT SESI-ASIA-NY (WR 86% tapi baru 7 trade) + batas vx atas + pemicu M15/H1.
 const SES2 = [
@@ -320,6 +259,8 @@ const TRIG2 = [{ tag: 'M15', base: { trigger: 'm15' } }, { tag: 'H1', base: { tr
     { riskAtr: 0.8, vxHigh: vc, modes: { HIGH: SKIP }, sesModes: so.m, base: tg.base });
   n++;
 } })();
+// Hapus turunan ADAPT SESI-PRIME yang WR <= 50% di uji maju.
+['asp02', 'asp04', 'asp06', 'asp08', 'asp10', 'asp11', 'asp13', 'asp15', 'asp17', 'asp19', 'asp21', 'asp22', 'asp23', 'asp24', 'asp25', 'asp26', 'asp27', 'asp28', 'asp29', 'asp30', 'asp31', 'asp32', 'asp33', 'asp34', 'asp35', 'asp36', 'asp37', 'asp38', 'asp39', 'asp40', 'asp41', 'asp42', 'asp43', 'asp44', 'asp45', 'asp46', 'asp47', 'asp48', 'asp49', 'asp50'].forEach(id => { delete EXTRA[id]; });
 
 // ---- Keluarga 3: 3A SL-REGIME (50) — turunan 3A SL0.7 + ambang 'siap' H1 lebih ketat + larangan sesi LDN/OVL dicangkok dari keluarga ADAPT.
 const READY3 = [
@@ -335,6 +276,44 @@ const TRIG3 = [{ tag: 'M15', trigger: 'm15' }, { tag: 'H1', trigger: 'h1' }];
   const id = 'm3r' + String(n).padStart(2, '0'), nm = `3A SL-REGIME ${String(n).padStart(2, '0')} (SL${sl}/${rd.tag}/${tg.tag})`;
   addMt(id, nm, `Turunan 3A SL0.7: SL ${sl} ATR(H1); H1 dianggap 'siap' ${rd.tag === 'ALIGNED' ? 'bila searah H4 (longgar, seperti semula)' : 'bila baru berbalik searah H4 dalam ' + rd.p.freshBars + ' candle (lebih awal/ketat)'}; pemicu di ${tg.tag}. TAMBAHAN baru: hanya sesi ASIA/NY/LATE (LDN & OVL dilarang -- sumber kerugian terbesar di seluruh log lama; keluarga 3A dulu tidak punya filter ini sama sekali).`,
     { riskAtr: sl, trigger: tg.trigger, sess: [16, 7], ...rd.p });
+  n++;
+} })();
+// Hapus turunan 3A SL-REGIME yang WR <= 50% di uji maju.
+['m3r01', 'm3r02', 'm3r03', 'm3r04', 'm3r05', 'm3r06', 'm3r07', 'm3r08', 'm3r09', 'm3r10', 'm3r11', 'm3r12', 'm3r13', 'm3r14', 'm3r15', 'm3r16', 'm3r17', 'm3r18', 'm3r19', 'm3r20', 'm3r21', 'm3r22', 'm3r23', 'm3r24', 'm3r26', 'm3r27', 'm3r28', 'm3r29', 'm3r30', 'm3r31', 'm3r32', 'm3r33', 'm3r34', 'm3r36', 'm3r37', 'm3r38', 'm3r39', 'm3r40', 'm3r41', 'm3r42', 'm3r43', 'm3r44', 'm3r46', 'm3r47', 'm3r48', 'm3r49', 'm3r50'].forEach(id => { delete EXTRA[id]; });
+
+// ===== Keluarga 4: ADAPT ASIA-NY-PRO (100 varian) -- turunan satu-satunya varian ber-WR >70% dengan sampel berarti sejauh ini: ADAPT SESI-ASIA-NY
+// (17 trade, WR 70.6%, +9.94R uji maju). Dipelajari dari log trade sebenarnya (bukan dugaan):
+//  - KELIMA kerugian (USD/JPY, BTC/USD, GBP/USD, XAU/USD, EUR/USD) semuanya terjadi saat vx <= 1.11 -- pasar sepi/choppy, bukan trending.
+//  - KEDUA kemenangan terbesar (BTC/USD +3.87R, ETH/USD +4.79R, menyumbang 87% dari total untung) terjadi di sesi LATE, regime HIGH, vx 1.7-1.8.
+//  - Kemenangan kecil-kecil lain tersebar merata di ASIA dan NY dengan vx 0.8-1.5 (regime NORMAL) -- positif tapi tipis.
+// Jadi turunan ini TIDAK mengubah sesi dasarnya (ASIA+NY+LATE), tetapi menambah "lantai vx" (menjeda saat vx terlalu rendah/choppy,
+// sumber SEMUA kerugian selama ini) dan menguji apakah menambah bobot/kunci untung di sesi LATE (sumber SEMUA untung besar) membantu.
+const VXFLOORS4 = [0.9, 1.0, 1.1, 1.2, 1.3];
+const SESSETS4 = [
+  { tag: 'ASIA-NY-LATE', skip: ['LDN', 'OVL'] },
+  { tag: 'NY-LATE', skip: ['ASIA', 'LDN', 'OVL'] },
+  { tag: 'ASIA-LATE', skip: ['LDN', 'OVL', 'NY'] },
+  { tag: 'ASIA-NY', skip: ['LDN', 'OVL', 'LATE'] },
+  { tag: 'LATE-saja', skip: ['ASIA', 'LDN', 'OVL', 'NY'] }
+];
+const REFINE4 = [
+  { tag: 'POLOS' },
+  { tag: 'BE-LATE', late: { beR: 1.0 } },
+  { tag: 'UK-LATE1.5x', sizeLate: 1.5 },
+  { tag: 'BE+UK-LATE', late: { beR: 1.0 }, sizeLate: 1.5 }
+];
+(() => { let n = 1; for (const vf of VXFLOORS4) for (const ss of SESSETS4) for (const rf of REFINE4) {
+  const id = 'anp' + String(n).padStart(3, '0'), nm = `ADAPT ASIA-NY-PRO ${String(n).padStart(3, '0')} (VX>=${vf}/${ss.tag}/${rf.tag})`;
+  const sesModes = {}; for (const s of ss.skip) sesModes[s] = SKIP;
+  const lateActive = !ss.skip.includes('LATE');
+  if (lateActive && rf.late) sesModes.LATE = rf.late;
+  const p = { vxLow: vf, modes: { LOW: SKIP }, sesModes };
+  if (lateActive && rf.sizeLate) p.sesSize = { LATE: rf.sizeLate };
+  const refDesc = rf.tag === 'POLOS' ? 'tanpa tambahan lain.'
+    : rf.tag === 'BE-LATE' ? 'begitu profit >= 1R di sesi LATE, SL dipindah ke harga masuk (mengunci untung di sesi penyumbang kemenangan terbesar).'
+    : rf.tag === 'UK-LATE1.5x' ? 'ukuran posisi 1.5x khusus di sesi LATE (menambah bobot di sesi dengan rata-rata untung terbesar).'
+    : 'gabungan BE +1R dan ukuran 1.5x khusus di sesi LATE.';
+  addAd(id, nm, `Turunan ADAPT SESI-ASIA-NY (WR 70.6%, +9.94R uji maju): dijeda bila vx <= ${vf} (semua kerugian lama terjadi di vx <= 1.11). Sesi: ${ss.tag}. Tambahan: ${refDesc}`, p);
   n++;
 } })();
 
